@@ -51,6 +51,7 @@ public partial class MainWindow
         _projectRoots = tProjects.Result;
 
         BuildBranchTree(tStashes.Result);
+        UpdateCleanupLabel();
         var repoItem = _repos.FirstOrDefault(r => SamePath(r.Path, repo.Path));
         if (repoItem != null) _ = UpdateRepoSummary(repoItem);
         UpdateStateBanner();

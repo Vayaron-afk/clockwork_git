@@ -162,6 +162,57 @@ internal static class Program
                 var r = await GitRunner.RunBackgroundAsync(f.Path, TimeSpan.FromSeconds(30), cancel.Token, "-c", "alias.hang=!sleep 5", "hang");
                 Assert(r.Canceled && !r.TimedOut && !r.Ok, "Cancellation was not reported.");
             }),
+            ("Gone branches: merged and squash-merged are safe, unmerged work is flagged", async () =>
+            {
+                using var f = await TestRepository.Create();
+                await f.Git("branch", "-M", "main");
+                await f.Git("init", "-q", "--bare", f.File("remote.git"));
+                await f.Git("remote", "add", "origin", f.File("remote.git"));
+                await f.Git("push", "-q", "-u", "origin", "main");
+
+                async Task Branch(string name, string file)
+                {
+                    await f.Git("switch", "-q", "-c", name, "main");
+                    File.WriteAllText(f.File(file), name + "\n");
+                    await f.Git("add", "--", file);
+                    await f.Git("commit", "-qm", name);
+                    await f.Git("push", "-q", "-u", "origin", name);
+                    await f.Git("switch", "-q", "main");
+                }
+                await Branch("merged", "merged.txt");
+                await Branch("squashed", "squashed.txt");
+                await Branch("work", "work.txt");
+                await Branch("open", "open.txt");
+                await f.Git("merge", "-q", "--no-ff", "-m", "merge", "merged");
+                await f.Git("merge", "-q", "--squash", "squashed");
+                await f.Git("commit", "-qm", "squash");
+                await f.Git("push", "-q", "origin", "main");
+                foreach (var name in new[] { "merged", "squashed", "work" })
+                    await f.Git("push", "-q", "origin", "--delete", name);
+                await f.Git("worktree", "add", "-q", f.File("wt-gone"), "-b", "in-worktree");
+                await f.Git("config", "branch.in-worktree.remote", "origin");
+                await f.Git("config", "branch.in-worktree.merge", "refs/heads/in-worktree");
+
+                var gone = (await f.Repo.GoneBranches()).ToDictionary(b => b.Name);
+                Assert(gone.Keys.Order().SequenceEqual(new[] { "merged", "squashed", "work" }),
+                    "Unexpected gone branches: " + string.Join(", ", gone.Keys));
+                Assert(gone["merged"].MergedInto == "origin/main", "Merged branch not recognized.");
+                Assert(gone["squashed"].MergedInto == "origin/main", "Squash-merged branch not recognized.");
+                Assert(!gone["work"].IsMerged && gone["work"].Unpushed == 1, "Unmerged branch reported as safe.");
+
+                // A branch that moved after the check must survive.
+                await f.Git("switch", "-q", "work");
+                File.WriteAllText(f.File("work.txt"), "more\n");
+                await f.Git("commit", "-qam", "more work");
+                await f.Git("switch", "-q", "main");
+                var results = await f.Repo.DeleteBranchesAsync(gone.Values.ToList());
+                Assert(results.Single(r => r.Branch.Name == "work").Error != null, "Moved branch was deleted.");
+                Assert(results.Where(r => r.Branch.Name != "work").All(r => r.Error == null), "Safe branches were not deleted.");
+                var heads = await f.Git("for-each-ref", "--format=%(refname:short)", "refs/heads");
+                Assert(heads.Contains("work") && !heads.Contains("merged") && !heads.Contains("squashed"), "Wrong branches remain: " + heads);
+                var log = File.ReadAllText(f.Repo.DeletedBranchesLog);
+                Assert(log.Contains(gone["squashed"].Hash) && log.Contains(gone["merged"].Hash), "Deleted branches missing from the log.");
+            }),
         };
 
         var windows = new (string Name, Func<Task> Run)[]

@@ -1,0 +1,45 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="ClockworkGit.Views.BranchCleanupWindow"
+        Title="Clean up branches" Width="1040" Height="560"
+        WindowStartupLocation="CenterOwner"
+        Background="#1e1f22" FontSize="12">
+
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+      <TextBlock x:Name="HeaderText" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" />
+      <TextBlock Foreground="#9aa0a6" TextWrapping="Wrap"
+                 Text="Local branches whose remote branch was deleted (for example after a pull request was merged). ✓ — all changes are already in a main branch, including squash merges; ⚠ — the branch has changes that would be lost. The current branch and branches open in other worktrees are not listed." />
+    </StackPanel>
+
+    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="DeleteButton" Content="Delete" Click="OnDelete" MinWidth="110" HorizontalContentAlignment="Center" />
+        <Button Content="Cancel" IsCancel="True" Click="OnCancel" MinWidth="80" HorizontalContentAlignment="Center" />
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="6">
+        <Button Content="Select merged" Click="OnSelectMerged" />
+        <Button Content="Select all" Click="OnSelectAll" />
+        <Button Content="Select none" Click="OnSelectNone" />
+        <TextBlock x:Name="SummaryText" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="#9aa0a6" TextWrapping="Wrap" />
+      </StackPanel>
+    </DockPanel>
+
+    <ListBox x:Name="Items" Classes="dense">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Grid ColumnDefinitions="28,22,220,*,300,110" Height="26">
+            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center" MinWidth="0" Padding="0" />
+            <TextBlock Grid.Column="1" Text="{Binding Mark}" Foreground="{Binding MarkColor}" FontWeight="Bold" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Column="3" Text="{Binding StatusText}" Foreground="{Binding MarkColor}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,8,0" ToolTip.Tip="{Binding StatusText}" />
+            <TextBlock Grid.Column="4" Text="{Binding LastCommit}" Foreground="#9aa0a6" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding LastCommit}" />
+            <TextBlock Grid.Column="5" Text="{Binding Date}" Foreground="#9aa0a6" HorizontalAlignment="Right" VerticalAlignment="Center" />
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</Window>

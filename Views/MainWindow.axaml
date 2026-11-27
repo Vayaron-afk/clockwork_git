@@ -87,6 +87,7 @@
         <MenuItem Header="_Sync (pull + push)" Click="OnSync" />
         <MenuItem Header="P_ush" Click="OnPush" />
         <MenuItem Header="_Fetch all" Click="OnFetch" />
+        <MenuItem Header="_Clean up branches…" Click="OnCleanupBranches" />
       </MenuItem>
     </Menu>
 
@@ -104,6 +105,9 @@
           </Button>
           <Button Classes="tool" Click="OnFetch" ToolTip.Tip="git fetch --all --prune">
             <StackPanel><TextBlock Classes="glyph" Text="&#xE753;" /><TextBlock Classes="label" Text="Fetch" /></StackPanel>
+          </Button>
+          <Button Classes="tool" Click="OnCleanupBranches" ToolTip.Tip="Delete local branches whose remote branch was deleted">
+            <StackPanel><TextBlock Classes="glyph" Text="&#xE75C;" /><TextBlock x:Name="CleanupLabel" Classes="label" Text="Clean up" /></StackPanel>
           </Button>
         </StackPanel>
 
