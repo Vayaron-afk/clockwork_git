@@ -9,6 +9,19 @@ public partial class MainWindow
 {
     DispatcherTimer? _fetchTimer;
     bool _fetchingRepos;
+    (string Path, CancellationTokenSource Cancel)? _activeFetch;
+
+    /// <summary>Предел для одного фонового fetch: зависший сервер не держит очередь репозиториев бесконечно.</summary>
+    static readonly TimeSpan BackgroundFetchTimeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Прерывает фоновый fetch указанного репозитория перед fetch, pull или push пользователя, чтобы команды
+    /// не спорили за блокировки ссылок. Прерванный fetch повторится на следующем тике таймера.
+    /// </summary>
+    void CancelBackgroundFetch(string path)
+    {
+        if (_activeFetch is { } active && SamePath(active.Path, path)) active.Cancel.Cancel();
+    }
 
     /// <summary>Запускает таймер периодического получения данных и синхронизирует выбранный интервал в меню.</summary>
     void StartAutoFetch()
@@ -52,9 +65,28 @@ public partial class MainWindow
 
         var behindBefore = item.Summary?.Behind ?? 0;
         item.Fetching = true;
-        // Background fetches must never pop up a login window; a failure is shown in the tooltip instead.
-        var r = await GitRunner.RunWithEnvAsync(item.Path, GitRunner.NoLoginPrompt, "fetch", "--all", "--prune", "--quiet");
-        item.Fetching = false;
+        // Background fetches never pop up a login window and run outside the repository lock, so a slow server
+        // does not block status and diff reads; a failure is shown in the tooltip instead.
+        GitResult r;
+        using (var cancel = new CancellationTokenSource())
+        {
+            _activeFetch = (item.Path, cancel);
+            try
+            {
+                r = await GitRunner.RunBackgroundAsync(item.Path, BackgroundFetchTimeout, cancel.Token, "fetch", "--all", "--prune", "--quiet");
+            }
+            finally
+            {
+                _activeFetch = null;
+                item.Fetching = false;
+            }
+        }
+        if (r.Canceled)
+        {
+            // A user operation took over; LastFetch stays unchanged so the next tick retries.
+            item.Summary = await RepoSummary.Read(item.Path);
+            return;
+        }
         item.LastFetch = DateTime.Now;
         item.FetchError = r.Ok ? null : r.LastLine ?? "git fetch failed";
         item.Summary = await RepoSummary.Read(item.Path);

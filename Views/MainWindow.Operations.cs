@@ -9,6 +9,7 @@ public partial class MainWindow
     async Task<bool> Exec(params string[] args)
     {
         var cmd = "git " + string.Join(' ', args);
+        if (args.Length > 0 && args[0] is "fetch" or "pull" or "push") CancelBackgroundFetch(_repo!.Path);
         SetStatus(cmd + " …");
         var r = await _repo!.Run(args);
         if (!r.Ok)
@@ -59,7 +60,8 @@ public partial class MainWindow
         if (head is { Upstream.Length: > 0 })
         {
             SetStatus("git push …");
-            var r = await _repo!.Run("push");
+            CancelBackgroundFetch(_repo!.Path);
+            var r = await _repo.Run("push");
             if (r.Ok)
             {
                 SetStatus(r.LastLine == null ? "Done: git push" : $"git push: {r.LastLine}");

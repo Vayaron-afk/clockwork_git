@@ -79,21 +79,25 @@ public sealed partial class GitRepo
             : 0;
     }
 
+    /// <summary>Предел для одного запроса списка блокировок LFS к серверу.</summary>
+    static readonly TimeSpan LfsLocksTimeout = TimeSpan.FromMinutes(1);
+
     /// <summary>
     /// Запрашивает блокировки через locks --verify --json, при неуспехе пробует locks --json без сведений о владении.
     /// При резервном запросе IsMine=false у всех записей; null означает, что получить список не удалось.
-    /// Графический вход через GCM отключён; некорректный JSON вызывает исключение.
+    /// Графический вход через GCM отключён; запрос идёт вне блокировки репозитория и ограничен <see cref="LfsLocksTimeout"/>,
+    /// по истечении считается неудачным. Некорректный JSON вызывает исключение.
     /// </summary>
     public async Task<List<LfsLock>?> LfsLocks()
     {
-        var r = await RunWithEnv(GitRunner.NoLoginPrompt, "lfs", "locks", "--verify", "--json");
+        var r = await GitRunner.RunBackgroundAsync(Path, LfsLocksTimeout, default, "lfs", "locks", "--verify", "--json");
         if (r.Ok && r.Output.TrimStart().StartsWith('{'))
         {
             using var doc = JsonDocument.Parse(r.Output);
             return ParseLocks(doc.RootElement, "ours", mine: true).Concat(ParseLocks(doc.RootElement, "theirs", mine: false)).ToList();
         }
         // Servers without lock verification still list locks, only without ownership.
-        r = await RunWithEnv(GitRunner.NoLoginPrompt, "lfs", "locks", "--json");
+        r = await GitRunner.RunBackgroundAsync(Path, LfsLocksTimeout, default, "lfs", "locks", "--json");
         if (!r.Ok || !r.Output.TrimStart().StartsWith('[')) return null;
         using var plain = JsonDocument.Parse(r.Output);
         return plain.RootElement.EnumerateArray().Select(e => ParseLock(e, mine: false)).ToList();

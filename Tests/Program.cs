@@ -132,6 +132,36 @@ internal static class Program
                 Assert(!second.IsCompleted, "Concurrent command bypassed repository gate.");
                 Assert((await first).Ok && (await second).Ok, "Serialized commands failed.");
             }),
+            ("Background commands do not wait for the repository gate", async () =>
+            {
+                using var f = await TestRepository.Create();
+                var first = GitRunner.RunAsync(f.Path, "-c", "alias.hold=!echo ready > gate-marker; sleep 2", "hold");
+                for (var i = 0; i < 200 && !File.Exists(f.File("gate-marker")); i++) await Task.Delay(10);
+                Assert(File.Exists(f.File("gate-marker")), "Gate test did not start.");
+                var background = await GitRunner.RunBackgroundAsync(f.Path, TimeSpan.FromSeconds(30), default, "rev-parse", "HEAD");
+                Assert(background.Ok, "Background command failed: " + background.Message);
+                Assert(!first.IsCompleted, "Background command waited for the repository gate.");
+                Assert((await first).Ok, "Gate holder failed.");
+            }),
+            ("Timed-out background command returns promptly and stops its shell", async () =>
+            {
+                using var f = await TestRepository.Create();
+                var watch = Stopwatch.StartNew();
+                var r = await GitRunner.RunBackgroundAsync(f.Path, TimeSpan.FromMilliseconds(500), default,
+                    "-c", "alias.hang=!sleep 3 && echo late > late-marker", "hang");
+                Assert(r.TimedOut && !r.Canceled && !r.Ok, "Timeout was not reported.");
+                Assert(r.Message.Contains("timed out"), "Timeout reason missing: " + r.Message);
+                Assert(watch.Elapsed < TimeSpan.FromSeconds(2.5), "Timeout did not stop the command in time.");
+                await Task.Delay(TimeSpan.FromSeconds(3.5));
+                Assert(!File.Exists(f.File("late-marker")), "Child process kept running after timeout.");
+            }),
+            ("Cancelled background command reports cancellation", async () =>
+            {
+                using var f = await TestRepository.Create();
+                using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+                var r = await GitRunner.RunBackgroundAsync(f.Path, TimeSpan.FromSeconds(30), cancel.Token, "-c", "alias.hang=!sleep 5", "hang");
+                Assert(r.Canceled && !r.TimedOut && !r.Ok, "Cancellation was not reported.");
+            }),
         };
 
         var windows = new (string Name, Func<Task> Run)[]
